@@ -275,3 +275,41 @@ def test_the_assistant_is_told_how_to_give_specific_safe_answers():
     assert "Do not advise on allergies" in s
     assert "African Storybook Reader app" in s and "Never name a single book title" in s
     assert "ask how old the child is" in s
+
+
+def test_more_handbook_danger_signs_get_the_fixed_reply():
+    for text in ("he vomits everything he eats", "she can't keep anything down",
+                 "anatapika kila kitu", "her lips and face are swelling after eating eggs",
+                 "his tongue is swollen", "midomo imevimba", "she has a fever and a stiff neck",
+                 "shingo ngumu", "her chest is pulling in when she breathes", "kifua kinavutika",
+                 "he has diarrhoea and sunken eyes", "no wet nappies since morning", "hakojoi",
+                 "both feet are swollen", "miguu imevimba"):
+        assert assistant.needs_urgent_reply(text, 24), text
+    for fine in ("my baby vomited once after milk", "is swelling normal after a vaccine",
+                 "my feet hurt from carrying the baby", "She has red cheeks after playing"):
+        assert not assistant.needs_urgent_reply(fine, 24), fine
+
+
+def test_a_red_or_oozing_cord_is_urgent_only_in_a_young_baby():
+    assert assistant.needs_urgent_reply("my 2 week old's cord is red and smelly")
+    assert assistant.needs_urgent_reply("the belly button has pus", 1)
+    assert assistant.needs_urgent_reply("kitovu kinatoa usaha", 1)
+    assert not assistant.needs_urgent_reply("my 2 year old has a red belly button", 24)
+    assert not assistant.needs_urgent_reply("how do I clean the cord?", 1)
+
+
+def test_the_phone_has_the_same_danger_words_as_the_server():
+    import re
+    from pathlib import Path
+    dart = Path(__file__).resolve().parents[2] / "app/lib/state/danger_words.dart"
+    if not dart.exists():
+        pytest.skip("app source not available")
+    source = dart.read_text(encoding="utf-8")
+
+    def block(name):
+        body = source.split(f"final {name} = [", 1)[1].split("]", 1)[0] if name != "_danger" \
+            else source.split("final _danger = [", 1)[1].split("].map", 1)[0]
+        return [a or b for a, b in re.findall(r"""r'([^']*)'|r"([^"]*)\"""", body)]
+
+    assert block("_danger") == [p.pattern for p in assistant.DANGER]
+    assert source.split("final _cord = [", 1)[1].split("].map", 1)[0].count("r'") == len(assistant.CORD)

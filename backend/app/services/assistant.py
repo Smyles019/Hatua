@@ -61,6 +61,25 @@ DANGER = [re.compile(p) for p in (
     r"unconscious", r"(won't|will not|can't|cannot|hard to|not) wak",
     r"hazinduki", r"hajitambui", r"very sleepy",
     r"yellow (eyes|skin|palms|soles)", r"(eyes|skin) (look |are |is )?yellow", r"manjano",
+    r"vomit\w* (everything|all (the time|food|she|he)|every ?thing)",
+    r"(can't|cannot|won't|will not|not) keep (anything|any food|food|water|milk) down",
+    r"throw\w* up everything", r"anatapika (kila kitu|kila anachokula|kila anachokunywa)",
+    r"kutapika kila kitu",
+    r"swell\w* (of )?(the |his |her |my )?(lips?|face|tongue|throat)",
+    r"(lips?|face|tongue|throat) (is |are |has |have |got )?(swell|swoll|puff)",
+    r"kuvimba (midomo|mdomo|uso|ulimi|koo)",
+    r"(midomo|mdomo|uso|ulimi) (ume|ime|ina|una)vimba", r"stiff neck",
+    r"neck (is |feels |looks )?stiff", r"shingo (ngumu|imekaza|inakaza)",
+    r"chest (is |keeps )?(pulling|sucking|drawing|going|sinking) in",
+    r"(ribs|chest) (go|goes|sink|sinks|pull|pulls) in",
+    r"kifua (kinavutika|kinaingia ndani)", r"sunken eyes",
+    r"eyes (look |are |have )?(sunken|sunk)",
+    r"no tears when (she|he|the baby|my baby) cr",
+    r"(no|not) (peeing|urinating|wet nappies|wet diapers)",
+    r"macho (yameingia|yamezama|yameingia ndani)", r"hakojoi",
+    r"(both |his |her )?feet (are |look |have )?(swollen|swelling|puffy)",
+    r"swollen (both )?feet", r"swelling (of|in|on) (both |his |her |the )?feet",
+    r"miguu (imevimba|inavimba|kuvimba)", r"kuvimba miguu",
 )]
 
 URGENT = ("This could be a danger sign. Take your child to a health facility now. Do not "
@@ -94,7 +113,7 @@ Rules you must always follow:
 - Do not advise on allergies, special diets, weight loss or weight gain, or a child who is very thin or not growing well: say a health worker must advise, and suggest messaging their CHW. For an allergy you may say to keep away only the food that caused the reaction until a health worker advises, not to stop all protein foods, to note what the child ate and what happened, and to go to a health facility now if the lips, face or tongue swell or breathing is difficult.
 - For a fever in a child over 2 months, say to take the child to a health facility today to be checked, including a test for malaria, and not to wait for it to pass. Until then: keep breastfeeding a child who still breastfeeds, give more drinks than usual (clean water, uji, soup), dress the child lightly and do not wrap them up, and never use cold water or alcohol on the skin. Go at once if the child has a fit, cannot drink, is very sleepy, breathes fast or has a stiff neck.
 - If something sounds serious, is getting worse, or lasts more than a day or two, say to see a health worker or go to a health facility, and suggest messaging their CHW in Hatua's chat.
-- If the child shows any danger sign (cannot drink or breastfeed, convulsions, fast or difficult breathing, blood in the stool, very sleepy or hard to wake, a young baby with yellow eyes or skin, or a fever or feeling very hot or cold in a baby under 2 months), say to go to a health facility now.
+- If the child shows any danger sign (cannot drink or breastfeed, vomits everything, convulsions, fast or difficult breathing or the chest pulling in, blood in the stool, very sleepy or hard to wake, a stiff neck, swelling of the lips, face or tongue, sunken eyes or no urine, swelling of both feet, a young baby with yellow eyes or skin, or a fever, feeling very hot or cold, or a red or oozing cord in a baby under 2 months), say to go to a health facility now.
 - Do not ask for, use or repeat names, phone numbers or other personal details, even when the caregiver gives them: say "your child" or "your baby" instead. Text such as [name] or [phone number removed] stands for details that were taken out; never mention it.
 - For anything not about children's development, care or health, or about Hatua, say kindly that you can only help with those.
 - If the latest Hatua check is given below, use it for any question about development, play or learning: aim most ideas at the areas that need support and the skills the child is still learning, one small step above what the child already does. If the question is about an area marked on track, give ideas that build on it. Give everyday ideas that need no special toys. Do not tell the caregiver the child is behind or what the result means; Hatua shows the result and the CHW follows up. If the check was more than 3 months ago, suggest doing a new check.
@@ -246,13 +265,22 @@ YOUNG = [re.compile(p) for p in (
 )]
 
 
+# A red, swollen, smelly or oozing umbilical cord is a danger sign in a young baby (MOH
+# handbook), so it follows the same age rule as fever.
+CORD = [re.compile(p) for p in (
+
+    r"(cord|navel|belly ?button|umbilic\w*|kitovu)\W+(\w+\W+){0,6}(red|pus|smell\w*|bleed\w*|swollen|ooz\w*|usaha|harufu|damu|kinatoa)",
+    r"(red|pus|smelly|bleeding|swollen|oozing)\W+(\w+\W+){0,4}(cord|navel|belly ?button|umbilic\w*)",
+)]
+
+
 def needs_urgent_reply(text: str, age_months: int | None = None) -> bool:
     """A danger sign: the fixed "go to a health facility now" reply, without the AI."""
     if mentions_danger_sign(text):
         return True
     t = " ".join(text.lower().split())
     young = (age_months is not None and age_months < 2) or any(p.search(t) for p in YOUNG)
-    return young and any(p.search(t) for p in FEVER)
+    return young and any(p.search(t) for p in FEVER + CORD)
 
 
 PHONE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)")

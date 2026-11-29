@@ -9,6 +9,7 @@ import '../../i18n/strings.dart';
 /// CHW, so an emergency goes to a health facility and not into a chat.
 List<String> get dangerSigns => [
       tr('Cannot drink or breastfeed, or is feeding very poorly'),
+      tr('Vomits everything'),
       tr('Has fast or difficult breathing'),
       tr('Has a fever, or feels unusually hot or unusually cold'),
       tr('Has fits (convulsions)'),

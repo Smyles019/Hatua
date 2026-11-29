@@ -677,6 +677,7 @@ function resultCards(a, forChw) {
 
 const DANGER = [
   t('cannot drink or breastfeed, or is feeding very poorly'),
+  t('vomits everything'),
   t('has fast or difficult breathing'),
   t('has a fever, or feels unusually hot or unusually cold'),
   t('has fits (convulsions)'),
