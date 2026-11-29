@@ -1,10 +1,12 @@
 """The Hatua assistant for caregivers (app/services/assistant.py has the safety design).
 
     GET    /assistant   the caregiver's saved conversation, and whether the assistant is on
-    POST   /assistant   ask; optional child_id (only that child's age goes to the AI)
+    POST   /assistant   ask; optional child_id (that child's age and latest check summary go
+                        to the AI, never names)
     DELETE /assistant   clear the saved conversation
 """
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -13,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_child, require
 from app.core.config import settings
-from app.db.models import AssistantMessage, Child, User
+from app.db.models import AssistantMessage, CaregiverInput, Child, PredictionResult, User
 from app.db.session import get_db
 from app.services import assistant
 from app.services.results import age_in_months
@@ -25,6 +27,20 @@ caregiver_only = require("caregiver")
 class AssistantIn(BaseModel):
     body: str = Field(min_length=1, max_length=1000)
     child_id: uuid.UUID | None = None
+
+
+def _latest_check(db: Session, child: Child) -> str | None:
+    """Summary of the child's latest check for the assistant, or None if there is none."""
+    row = db.execute(select(CaregiverInput, PredictionResult)
+                     .join(PredictionResult, PredictionResult.input_id == CaregiverInput.input_id)
+                     .where(CaregiverInput.child_id == child.child_id)
+                     .order_by(CaregiverInput.submitted_at.desc()).limit(1)).first()
+    if row is None:
+        return None
+    inp, pred = row
+    days = max((datetime.now(timezone.utc) - inp.submitted_at).days, 0)
+    return assistant.check_summary(inp.responses, pred.shap_values.get("explanation", {}),
+                                   inp.age_months, days)
 
 
 def _used_today(db: Session, user: User) -> int:
@@ -77,7 +93,8 @@ def ask(body: AssistantIn, user: User = Depends(caregiver_only), db: Session = D
             # replaced before anything is sent, even when the caregiver types them.
             names = [user.full_name, *db.scalars(select(Child.first_name)
                                                  .where(Child.caregiver_id == user.user_id))]
-            reply = assistant.ask(history, question, user.language, age, names)
+            check = _latest_check(db, child) if child else None
+            reply = assistant.ask(history, question, user.language, age, names, check)
         except assistant.AssistantOff:
             raise HTTPException(503, "the assistant is not switched on yet")
         except assistant.AssistantFailed:
