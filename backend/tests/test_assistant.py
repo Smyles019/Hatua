@@ -5,7 +5,7 @@ import requests
 
 from app.core.config import settings
 from app.services import assistant
-from conftest import add_child, login, make_user, register_caregiver
+from conftest import add_child, answers, login, make_user, register_caregiver, submit
 
 
 class FakeOpenAI:
@@ -205,3 +205,30 @@ def test_an_openrouter_key_goes_to_openrouter(monkeypatch):
 def test_markdown_is_taken_out_of_answers():
     raw = "## Ideas\n1. **Push toys**: build strength.\n\n\n2. __Songs__ help."
     assert assistant.plain(raw) == "Ideas\n1. Push toys: build strength.\n\n2. Songs help."
+
+
+def test_the_childs_latest_check_goes_to_the_ai_without_names(client, openai):
+    _, cg = register_caregiver(client, "Wanjiru")
+    child = add_child(client, cg, 30, name="Baraka")
+    cid = child["child_id"]
+    # No check yet: only the age
+    client.post("/assistant", headers=cg, json={"body": "Games to play?", "child_id": cid})
+    assert "Latest Hatua check" not in openai.sent[-1]["messages"][0]["content"]
+    # A check where the child does not do anything yet
+    submit(client, cg, cid, answers(client, cg, cid, False))
+    client.post("/assistant", headers=cg,
+                json={"body": "What activities can help him?", "child_id": cid})
+    system = openai.sent[-1]["messages"][0]["content"]
+    assert "Latest Hatua check: done 0 days ago, when the child was 30 months old." in system
+    assert "Language: needs support" in system and "not doing yet:" in system
+    assert "5-word sentences" in system
+    text = str(openai.sent[-1])
+    assert "Baraka" not in text and "Wanjiru" not in text
+    assert "risk" not in system.split("Latest Hatua check")[1]  # no verdict for the model
+    # No child chosen: no check
+    client.post("/assistant", headers=cg, json={"body": "Sleep tips?"})
+    assert "Latest Hatua check" not in openai.sent[-1]["messages"][0]["content"]
+
+
+def test_the_assistant_is_told_not_to_name_books_or_products():
+    assert "Never name a specific book" in assistant.SYSTEM
