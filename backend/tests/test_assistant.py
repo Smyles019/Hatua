@@ -232,3 +232,46 @@ def test_the_childs_latest_check_goes_to_the_ai_without_names(client, openai):
 
 def test_the_assistant_is_told_not_to_name_books_or_products():
     assert "Never name a specific book" in assistant.SYSTEM
+
+
+def test_the_feeding_guide_for_the_childs_age_goes_to_the_ai(client, openai):
+    _, cg = register_caregiver(client)
+    baby = add_child(client, cg, 4, name="Amani")["child_id"]
+    older = add_child(client, cg, 7, name="Zawadi")["child_id"]
+    client.post("/assistant", headers=cg, json={"body": "Can I give water?", "child_id": baby})
+    system = openai.sent[-1]["messages"][0]["content"]
+    assert "feeding guide for this child's age (0 to 5 months)" in system
+    assert "Give breast milk only" in system
+    client.post("/assistant", headers=cg, json={"body": "What should I cook?", "child_id": older})
+    assert "(6 to 8 months)" in openai.sent[-1]["messages"][0]["content"]
+    # No child chosen: no age, so no feeding guide
+    client.post("/assistant", headers=cg, json={"body": "Ideas for meals?"})
+    assert "feeding guide for this child's age" not in openai.sent[-1]["messages"][0]["content"]
+
+
+def test_feeding_guide_bands_and_match_with_the_app():
+    assert "(0 to 5 months)" in assistant.feeding_guide(5)
+    assert "(6 to 8 months)" in assistant.feeding_guide(6)
+    assert "(2 to 5 years)" in assistant.feeding_guide(59)
+    assert assistant.feeding_guide(60) is None
+    # The same advice as the app's feeding guide screen, word for word
+    from pathlib import Path
+    dart = Path(__file__).resolve().parents[2] / "app/lib/screens/caregiver/feeding_guide_screen.dart"
+    if not dart.exists():
+        pytest.skip("app source not available")
+    source = dart.read_text(encoding="utf-8").replace("\\'", "'")
+    for _, _, _, tips in assistant.FEEDING:
+        for tip in tips:
+            assert tip in source, tip
+
+
+def test_the_assistant_is_told_how_to_give_specific_safe_answers():
+    s = assistant.SYSTEM
+    assert "Answer the caregiver's exact question in the first sentence" in s
+    assert "use it for any question about development, play or learning" in s
+    assert "under 160 words" in s
+    assert "test for malaria" in s and "honey before 12 months" in s
+    assert "only food or drink is breast milk" in s
+    assert "Do not advise on allergies" in s
+    assert "African Storybook Reader app" in s and "Never name a single book title" in s
+    assert "ask how old the child is" in s
